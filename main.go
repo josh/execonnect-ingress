@@ -19,7 +19,7 @@ import (
 
 const name = "execonnect-ingress"
 
-const version = "0.0.0"
+const version = "0.1.0"
 
 func main() {
 	if promversion.Version == "" {
