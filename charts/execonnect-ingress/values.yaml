@@ -1,0 +1,70 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/josh/execonnect-ingress
+  tag: ""
+  pullPolicy: IfNotPresent
+
+daemon:
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: IfNotPresent
+  command: []
+  extraArgs: []
+  resources:
+    limits:
+      memory: 256Mi
+    requests:
+      cpu: 10m
+      memory: 32Mi
+
+socketPath: /run/execonnect/control/control.sock
+
+controller:
+  prune: true
+  resyncInterval: 5m
+  clusterDomain: cluster.local
+
+ingressClass:
+  create: true
+  name: execonnect
+  default: false
+
+persistence:
+  existingClaim: ""
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+
+serviceAccount:
+  create: true
+  name: ""
+
+podAnnotations: {}
+
+networkPolicy:
+  ingress:
+    enabled: false
+    rules: []
+  egress:
+    enabled: false
+    dns:
+      enabled: true
+      to: []
+    kubeApiServer:
+      enabled: true
+      hosts: []
+      port: 6443
+    internet:
+      enabled: true
+    rules: []
+
+resources:
+  limits:
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 48Mi

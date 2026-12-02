@@ -1,0 +1,7 @@
+apiVersion: v2
+name: execonnect-ingress
+description: An exe.dev execonnect daemon with a controller that publishes Ingresses as its endpoints
+type: application
+version: "0.0.0"
+appVersion: "0.0.0"
+kubeVersion: ">=1.29.0"
