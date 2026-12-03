@@ -3,7 +3,7 @@ module github.com/josh/execonnect-ingress
 go 1.26.0
 
 require (
-	github.com/go-logr/logr v1.4.3
+	github.com/go-logr/logr v1.4.4
 	github.com/prometheus/client_golang v1.24.0
 	github.com/prometheus/common v0.70.0
 	k8s.io/api v0.37.3
