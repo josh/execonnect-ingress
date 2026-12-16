@@ -15,7 +15,7 @@ Kubernetes Ingress controller that publishes Services as endpoints of an exe.dev
 - `controller.go` - Reconciler that maps Ingresses to endpoints
 - `daemon.go` - Client for the daemon's control API over a Unix socket
 - `metrics.go` - Prometheus metrics
-- `Dockerfile` - Static build on Alpine
+- `Dockerfile` - Static build on scratch
 - `charts/execonnect-ingress` - Deployment of the daemon and the controller together
 
 ## Before committing

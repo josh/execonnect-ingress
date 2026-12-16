@@ -2,7 +2,8 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ghcr.io/josh/execonnect-ingress
+  # No image is published. Build one from the Dockerfile and push it to your own registry.
+  repository: execonnect-ingress
   tag: ""
   pullPolicy: IfNotPresent
 

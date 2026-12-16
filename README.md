@@ -58,7 +58,7 @@ Enroll the daemon once, as the External Connections guide describes, so its stat
 
 | Value                                        | Description                                           | Default                                |
 | -------------------------------------------- | ----------------------------------------------------- | -------------------------------------- |
-| `image.repository`                           | Controller image repository                           | `ghcr.io/josh/execonnect-ingress`      |
+| `image.repository`                           | Controller image repository                           | `execonnect-ingress`                   |
 | `image.tag`                                  | Controller image tag (chart `appVersion`)             | `""`                                   |
 | `image.pullPolicy`                           | Controller image pull policy                          | `IfNotPresent`                         |
 | `daemon.image.repository`                    | execonnect daemon image repository (required)         | `""`                                   |
