@@ -30,6 +30,9 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Fix
+        run: go fix -diff ./...
+
       - name: Build
         run: go build
 
