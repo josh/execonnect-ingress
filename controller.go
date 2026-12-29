@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
-	"time"
 
+	"github.com/boldsoftware/exe.dev/execonnect"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -23,18 +22,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
-var endpointName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-
 var syncRequest = reconcile.Request{Name: "endpoints"}
 
 type reconciler struct {
 	client        client.Client
-	daemon        *daemon
+	connector     *connector
 	recorder      events.EventRecorder
 	class         string
 	clusterDomain string
-	prune         bool
-	resync        time.Duration
 }
 
 func (r *reconciler) setup(mgr ctrl.Manager) error {
@@ -51,13 +46,6 @@ func (r *reconciler) setup(mgr ctrl.Manager) error {
 }
 
 func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result, error) {
-	status, err := r.daemon.status(ctx)
-	if err != nil {
-		connectedGauge.Set(0)
-		return ctrl.Result{}, err
-	}
-	connectedGauge.Set(boolValue(status.Control == "connected"))
-
 	var list networkingv1.IngressList
 	if err := r.client.List(ctx, &list); err != nil {
 		return ctrl.Result{}, err
@@ -76,113 +64,83 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 		return a.Namespace+"/"+a.Name < b.Namespace+"/"+b.Name
 	})
 
-	desired := map[string]endpoint{}
+	desired := map[string]execonnect.Endpoint{}
 	owner := map[string]*networkingv1.Ingress{}
+	hostname := map[*networkingv1.Ingress]string{}
 	for _, ing := range ingresses {
 		e, err := endpointFor(ing, r.clusterDomain)
 		if err != nil {
 			r.recorder.Eventf(ing, nil, corev1.EventTypeWarning, "Invalid", "Publish", err.Error())
 			continue
 		}
-		if other, taken := owner[e.Name]; taken {
-			r.recorder.Eventf(ing, nil, corev1.EventTypeWarning, "Conflict", "Publish", "endpoint %q is already claimed by Ingress %s/%s", e.Name, other.Namespace, other.Name)
+		if other, taken := owner[e.Key]; taken {
+			r.recorder.Eventf(ing, nil, corev1.EventTypeWarning, "Conflict", "Publish", "endpoint %q is already claimed by Ingress %s/%s", e.Key, other.Namespace, other.Name)
 			continue
 		}
-		owner[e.Name] = ing
-		desired[e.Name] = e
+		if len(desired) == execonnect.MaxEndpoints {
+			r.recorder.Eventf(ing, nil, corev1.EventTypeWarning, "PublishFailed", "Publish", "exe.dev allows %d endpoints", execonnect.MaxEndpoints)
+			continue
+		}
+		owner[e.Key] = ing
+		desired[e.Key] = e
+		hostname[ing] = e.Key
 	}
 
-	live, err := r.daemon.list(ctx)
-	if err != nil {
+	previous := map[string]execonnect.Endpoint{}
+	if current := r.connector.endpoints.Load(); current != nil {
+		previous = *current
+	}
+	if err := r.connector.publish(desired); err != nil {
 		return ctrl.Result{}, err
 	}
-	existing := make(map[string]endpoint, len(live))
-	for _, e := range live {
-		existing[e.Name] = e
-	}
+	endpointsGauge.Set(float64(len(desired)))
 
 	logger := log.FromContext(ctx)
-	var errs []error
-	published := map[string]bool{}
-	count := len(existing)
 	for name, want := range desired {
-		have, ok := existing[name]
-		if ok && have == want {
-			published[name] = true
+		have, ok := previous[name]
+		if have == want {
 			continue
 		}
-		reason := "Updated"
+		reason := "Published"
 		if ok {
-			err = r.daemon.update(ctx, want)
-		} else {
-			reason = "Published"
-			err = r.daemon.add(ctx, want)
+			reason = "Updated"
 		}
-		if err != nil {
-			errs = append(errs, err)
-			r.recorder.Eventf(owner[name], nil, corev1.EventTypeWarning, "PublishFailed", "Publish", err.Error())
-			continue
-		}
-		if !ok {
-			count++
-		}
-		published[name] = true
 		logger.Info("endpoint "+reason, "endpoint", name, "url", want.URL)
 		r.recorder.Eventf(owner[name], nil, corev1.EventTypeNormal, reason, "Publish", "endpoint %q points at %s", name, want.URL)
 	}
-
-	if r.prune {
-		for name := range existing {
-			if _, ok := desired[name]; ok {
-				continue
-			}
-			if err := r.daemon.remove(ctx, name); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			count--
+	for name := range previous {
+		if _, ok := desired[name]; !ok {
 			logger.Info("endpoint removed", "endpoint", name)
 		}
 	}
-	endpointsGauge.Set(float64(count))
 
 	publishedGauge.Reset()
+	var errs []error
 	for _, ing := range ingresses {
-		hostname := ""
-		if e, err := endpointFor(ing, r.clusterDomain); err == nil && owner[e.Name] == ing && published[e.Name] {
-			hostname = e.Name
-		}
-		publishedGauge.WithLabelValues(ing.Namespace, ing.Name).Set(boolValue(hostname != ""))
-		if err := r.setStatus(ctx, ing, hostname); err != nil {
+		publishedGauge.WithLabelValues(ing.Namespace, ing.Name).Set(boolValue(hostname[ing] != ""))
+		if err := r.setStatus(ctx, ing, hostname[ing]); err != nil {
 			errs = append(errs, err)
 		}
 	}
-
-	if err := errors.Join(errs...); err != nil {
-		return ctrl.Result{}, err
-	}
-	return ctrl.Result{RequeueAfter: r.resync}, nil
+	return ctrl.Result{}, errors.Join(errs...)
 }
 
-func endpointFor(ing *networkingv1.Ingress, clusterDomain string) (endpoint, error) {
+func endpointFor(ing *networkingv1.Ingress, clusterDomain string) (execonnect.Endpoint, error) {
 	if len(ing.Spec.Rules) > 0 {
-		return endpoint{}, errors.New("spec.rules is not supported; set spec.defaultBackend")
+		return execonnect.Endpoint{}, errors.New("spec.rules is not supported; set spec.defaultBackend")
 	}
 	if len(ing.Spec.TLS) != 1 || len(ing.Spec.TLS[0].Hosts) != 1 {
-		return endpoint{}, errors.New("spec.tls must list exactly one host, the endpoint name")
-	}
-	name := ing.Spec.TLS[0].Hosts[0]
-	if !endpointName.MatchString(name) {
-		return endpoint{}, fmt.Errorf("endpoint name %q must be a lowercase DNS label", name)
+		return execonnect.Endpoint{}, errors.New("spec.tls must list exactly one host, the endpoint name")
 	}
 	backend := ing.Spec.DefaultBackend
 	if backend == nil || backend.Service == nil || backend.Service.Port.Number == 0 {
-		return endpoint{}, errors.New("spec.defaultBackend.service with a port number is required")
+		return execonnect.Endpoint{}, errors.New("spec.defaultBackend.service with a port number is required")
 	}
-	return endpoint{
-		Name: name,
-		URL:  fmt.Sprintf("http://%s.%s.svc.%s:%d", backend.Service.Name, ing.Namespace, clusterDomain, backend.Service.Port.Number),
-	}, nil
+	return execonnect.NormalizeEndpoint(
+		ing.Spec.TLS[0].Hosts[0],
+		fmt.Sprintf("http://%s.%s.svc.%s:%d", backend.Service.Name, ing.Namespace, clusterDomain, backend.Service.Port.Number),
+		"",
+	)
 }
 
 func (r *reconciler) setStatus(ctx context.Context, ing *networkingv1.Ingress, hostname string) error {

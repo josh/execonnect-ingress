@@ -4,9 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
-	"time"
 
 	"github.com/go-logr/logr"
 	promversion "github.com/prometheus/common/version"
@@ -36,10 +34,8 @@ func main() {
 }
 
 func run() error {
-	socket := flag.String("socket", "/run/execonnect/control/control.sock", "execonnect daemon control socket")
+	stateDir := flag.String("state-dir", "/var/lib/execonnect/state", "directory holding the execonnect enrollment")
 	class := flag.String("ingress-class", "execonnect", "ingressClassName this controller serves")
-	prune := flag.Bool("prune", true, "remove endpoints that no Ingress claims")
-	resync := flag.Duration("resync-interval", 5*time.Minute, "how often to restore drifted endpoints")
 	clusterDomain := flag.String("cluster-domain", "cluster.local", "cluster DNS domain used to build backend Service URLs")
 	metricsAddr := flag.String("metrics-bind-address", ":8080", "address for the metrics endpoint")
 	probeAddr := flag.String("health-probe-bind-address", ":8081", "address for the health probes")
@@ -63,15 +59,19 @@ func run() error {
 		return err
 	}
 
-	d := newDaemon(*socket)
+	c, err := newConnector(*stateDir, logger)
+	if err != nil {
+		return err
+	}
+	if err := mgr.Add(c); err != nil {
+		return err
+	}
 	r := &reconciler{
 		client:        mgr.GetClient(),
-		daemon:        d,
+		connector:     c,
 		recorder:      mgr.GetEventRecorder(name),
 		class:         *class,
 		clusterDomain: *clusterDomain,
-		prune:         *prune,
-		resync:        *resync,
 	}
 	if err := r.setup(mgr); err != nil {
 		return err
@@ -80,10 +80,7 @@ func run() error {
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return err
 	}
-	if err := mgr.AddReadyzCheck("daemon", func(req *http.Request) error {
-		_, err := d.status(req.Context())
-		return err
-	}); err != nil {
+	if err := mgr.AddReadyzCheck("tunnel", c.readyz); err != nil {
 		return err
 	}
 

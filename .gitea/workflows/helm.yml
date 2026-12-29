@@ -23,8 +23,8 @@ jobs:
 
       - name: Lint chart
         run: |
-          helm lint ./charts/execonnect-ingress --set daemon.image.repository=example.com/execonnect
+          helm lint ./charts/execonnect-ingress
 
       - name: Template chart
         run: |
-          helm template test ./charts/execonnect-ingress --set daemon.image.repository=example.com/execonnect
+          helm template test ./charts/execonnect-ingress

@@ -7,25 +7,7 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
-daemon:
-  image:
-    repository: ""
-    tag: ""
-    pullPolicy: IfNotPresent
-  command: []
-  extraArgs: []
-  resources:
-    limits:
-      memory: 256Mi
-    requests:
-      cpu: 10m
-      memory: 32Mi
-
-socketPath: /run/execonnect/control/control.sock
-
 controller:
-  prune: true
-  resyncInterval: 5m
   clusterDomain: cluster.local
 
 ingressClass:
@@ -65,7 +47,7 @@ networkPolicy:
 
 resources:
   limits:
-    memory: 128Mi
+    memory: 256Mi
   requests:
     cpu: 10m
-    memory: 48Mi
+    memory: 64Mi
