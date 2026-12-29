@@ -5,11 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"runtime/debug"
-	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -24,7 +23,7 @@ type connector struct {
 	state     execonnect.State
 	logger    *slog.Logger
 	updates   chan execonnect.EndpointUpdate
-	endpoints atomic.Pointer[map[string]execonnect.Endpoint]
+	endpoints atomic.Pointer[map[string]route]
 	ready     atomic.Bool
 }
 
@@ -125,11 +124,14 @@ func (c *connector) controlEvent(event execonnect.ControlEvent) error {
 }
 
 // publish replaces the endpoint list. Only the reconciler calls it, one call at a time.
-func (c *connector) publish(endpoints map[string]execonnect.Endpoint) error {
-	if current := c.endpoints.Load(); current != nil && maps.Equal(*current, endpoints) {
+func (c *connector) publish(endpoints map[string]route) error {
+	if current := c.endpoints.Load(); current != nil && reflect.DeepEqual(*current, endpoints) {
 		return nil
 	}
-	list := slices.Collect(maps.Values(endpoints))
+	list := make([]execonnect.Endpoint, 0, len(endpoints))
+	for _, e := range endpoints {
+		list = append(list, e.Endpoint)
+	}
 	// An invalid list would end the control stream, so reject it here.
 	if _, err := execonnect.BuildEndpointSnapshot(list); err != nil {
 		return err
@@ -143,10 +145,10 @@ func (c *connector) publish(endpoints map[string]execonnect.Endpoint) error {
 	return nil
 }
 
-func (c *connector) endpoint(name string) (execonnect.Endpoint, bool) {
+func (c *connector) endpoint(name string) (route, bool) {
 	endpoints := c.endpoints.Load()
 	if endpoints == nil {
-		return execonnect.Endpoint{}, false
+		return route{}, false
 	}
 	e, ok := (*endpoints)[name]
 	return e, ok

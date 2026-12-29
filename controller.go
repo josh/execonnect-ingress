@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 
 	"github.com/boldsoftware/exe.dev/execonnect"
@@ -64,11 +65,11 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 		return a.Namespace+"/"+a.Name < b.Namespace+"/"+b.Name
 	})
 
-	desired := map[string]execonnect.Endpoint{}
+	desired := map[string]route{}
 	owner := map[string]*networkingv1.Ingress{}
 	hostname := map[*networkingv1.Ingress]string{}
 	for _, ing := range ingresses {
-		e, err := endpointFor(ing, r.clusterDomain)
+		e, err := routeFor(ing, r.clusterDomain)
 		if err != nil {
 			r.recorder.Eventf(ing, nil, corev1.EventTypeWarning, "Invalid", "Publish", err.Error())
 			continue
@@ -86,7 +87,7 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 		hostname[ing] = e.Key
 	}
 
-	previous := map[string]execonnect.Endpoint{}
+	previous := map[string]route{}
 	if current := r.connector.endpoints.Load(); current != nil {
 		previous = *current
 	}
@@ -98,7 +99,7 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 	logger := log.FromContext(ctx)
 	for name, want := range desired {
 		have, ok := previous[name]
-		if have == want {
+		if reflect.DeepEqual(have, want) {
 			continue
 		}
 		reason := "Published"
@@ -125,22 +126,23 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 	return ctrl.Result{}, errors.Join(errs...)
 }
 
-func endpointFor(ing *networkingv1.Ingress, clusterDomain string) (execonnect.Endpoint, error) {
-	if len(ing.Spec.Rules) > 0 {
-		return execonnect.Endpoint{}, errors.New("spec.rules is not supported; set spec.defaultBackend")
-	}
+func routeFor(ing *networkingv1.Ingress, clusterDomain string) (route, error) {
 	if len(ing.Spec.TLS) != 1 || len(ing.Spec.TLS[0].Hosts) != 1 {
-		return execonnect.Endpoint{}, errors.New("spec.tls must list exactly one host, the endpoint name")
+		return route{}, errors.New("spec.tls must list exactly one host, the endpoint name")
 	}
-	backend := ing.Spec.DefaultBackend
+	backend, paths, err := backendFor(ing)
+	if err != nil {
+		return route{}, err
+	}
 	if backend == nil || backend.Service == nil || backend.Service.Port.Number == 0 {
-		return execonnect.Endpoint{}, errors.New("spec.defaultBackend.service with a port number is required")
+		return route{}, errors.New("a backend service with a port number is required")
 	}
-	return execonnect.NormalizeEndpoint(
+	endpoint, err := execonnect.NormalizeEndpoint(
 		ing.Spec.TLS[0].Hosts[0],
 		fmt.Sprintf("http://%s.%s.svc.%s:%d", backend.Service.Name, ing.Namespace, clusterDomain, backend.Service.Port.Number),
 		"",
 	)
+	return route{Endpoint: endpoint, paths: paths}, err
 }
 
 func (r *reconciler) setStatus(ctx context.Context, ing *networkingv1.Ingress, hostname string) error {

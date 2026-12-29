@@ -25,7 +25,7 @@ const statusClientClosed = 499
 // proxy serves tunnel connections as HTTP and names the calling VM to backends.
 // It is the net.Listener of its own HTTP server.
 type proxy struct {
-	lookup    func(name string) (execonnect.Endpoint, bool)
+	lookup    func(name string) (route, bool)
 	logger    *slog.Logger
 	transport *http.Transport
 	conns     chan net.Conn
@@ -42,7 +42,7 @@ type flowConn struct {
 
 type flowKey struct{}
 
-func newProxy(lookup func(string) (execonnect.Endpoint, bool), logger *slog.Logger) *proxy {
+func newProxy(lookup func(string) (route, bool), logger *slog.Logger) *proxy {
 	return &proxy{
 		lookup: lookup,
 		logger: logger,
@@ -120,6 +120,11 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(status), status)
 		return
 	}
+	if !endpoint.allows(r.URL.Path) {
+		status = http.StatusNotFound
+		http.Error(w, http.StatusText(status), status)
+		return
+	}
 
 	(&httputil.ReverseProxy{
 		Transport: p.transport,
@@ -133,6 +138,12 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if values, ok := r.In.Header[name]; ok {
 					r.Out.Header[name] = values
 				}
+			}
+			// After a switch to a protocol such as h2c, further requests would
+			// reach the backend without passing through here.
+			if !strings.EqualFold(r.Out.Header.Get("Upgrade"), "websocket") {
+				r.Out.Header.Del("Connection")
+				r.Out.Header.Del("Upgrade")
 			}
 			setSourceVM(r.Out.Header, flow.vm)
 		},

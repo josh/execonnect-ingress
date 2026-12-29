@@ -14,6 +14,7 @@ Kubernetes Ingress controller that publishes Services as endpoints of an exe.dev
 
 - `main.go` - Flags, manager setup, `version` subcommand
 - `controller.go` - Reconciler that maps Ingresses to endpoints
+- `route.go` - The paths an Ingress allows, and how requests match them
 - `connector.go` - Runs the tunnel and publishes the endpoint list
 - `proxy.go` - HTTP proxy between the tunnel and Services; sets `X-Exedev-Source-Vm`
 - `metrics.go` - Prometheus metrics

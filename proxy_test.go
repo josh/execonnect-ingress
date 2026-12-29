@@ -23,7 +23,7 @@ const testConnectionID = "ec-test"
 
 // startTunnel runs the proxy behind the library's own flow handling and
 // returns the address exe.dev would connect to through the tunnel.
-func startTunnel(t *testing.T, backend http.Handler) string {
+func startTunnel(t *testing.T, backend http.Handler, paths ...pathRule) string {
 	t.Helper()
 	upstream := httptest.NewServer(backend)
 	t.Cleanup(upstream.Close)
@@ -32,8 +32,8 @@ func startTunnel(t *testing.T, backend http.Handler) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := newProxy(func(name string) (execonnect.Endpoint, bool) {
-		return endpoint, name == "app"
+	p := newProxy(func(name string) (route, bool) {
+		return route{Endpoint: endpoint, paths: paths}, name == "app"
 	}, slog.New(slog.DiscardHandler))
 	server := p.server()
 	t.Cleanup(func() { server.Close() })
@@ -282,6 +282,85 @@ func TestWebSocketUpgrade(t *testing.T) {
 	}
 	if _, err := reader.ReadByte(); err != io.EOF {
 		t.Fatalf("after the backend closed: %v, want EOF", err)
+	}
+}
+
+func TestOnlyAllowedPathsReachTheBackend(t *testing.T) {
+	t.Parallel()
+	seen := make(chan string, 1)
+	tunnel := startTunnel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen <- r.RequestURI
+	}), pathRule{path: "/v1/models", exact: true}, pathRule{path: "/files"})
+	for request, allowed := range map[string]bool{
+		"GET /v1/models":                true,
+		"GET /v1/models?x=/../admin":    true,
+		"GET /files/a%2Fb":              true,
+		"GET http://app.test/v1/models": true,
+		"GET /":                         false,
+		"GET /admin?/v1/models":         false,
+		"GET /v1/models/../../admin":    false,
+		"GET /files/../admin":           false,
+		"GET /files/%2e%2e/admin":       false,
+		"GET /files/..%2fadmin":         false,
+		"GET //app.test/v1/models":      false,
+		"GET http://app.test/admin":     false,
+		"CONNECT app.test:80":           false,
+		"POST /admin":                   false,
+		"GET /v1/models%00":             false,
+		"GET /files/..;/admin":          false,
+		"GET /files/..%5cadmin":         false,
+		"GET /filesystem":               false,
+		"GET /V1/models":                false,
+		"GET /v1/models/":               false,
+	} {
+		t.Run(request, func(t *testing.T) {
+			conn := dialVM(t, tunnel, "app", "vm-a")
+			fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: app.test\r\n\r\n", request)
+			res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			want := http.StatusNotFound
+			if allowed {
+				want = http.StatusOK
+			}
+			if res.StatusCode != want {
+				t.Errorf("status = %s, want %d", res.Status, want)
+			}
+			select {
+			case uri := <-seen:
+				if !allowed {
+					t.Errorf("backend received %q", uri)
+				}
+			default:
+				if allowed {
+					t.Error("backend received nothing")
+				}
+			}
+		})
+	}
+}
+
+func TestOnlyWebSocketUpgradesPass(t *testing.T) {
+	t.Parallel()
+	seen := make(chan http.Header, 1)
+	tunnel := startTunnel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen <- r.Header
+	}))
+	for _, upgrade := range []string{"h2c", "websocket, h2c", "TLS/1.3"} {
+		conn := dialVM(t, tunnel, "app", "vm-a")
+		fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: app.test\r\nConnection: Upgrade, HTTP2-Settings\r\nHTTP2-Settings: AAMAAABk\r\nUpgrade: %s\r\n\r\n", upgrade)
+		res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		for name, values := range <-seen {
+			if name == "Upgrade" || name == "Connection" && !strings.EqualFold(values[0], "close") {
+				t.Errorf("Upgrade: %s reached the backend as %s: %q", upgrade, name, values)
+			}
+		}
 	}
 }
 

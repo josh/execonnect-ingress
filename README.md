@@ -48,7 +48,9 @@ spec:
 ```
 
 - `spec.tls` lists exactly one host, a lowercase DNS label. It is the endpoint name.
-- `spec.defaultBackend.service` names the Service and a numeric port. Named ports and `spec.rules` are rejected with an `Invalid` warning Event.
+- `spec.defaultBackend.service` names the Service and a numeric port. VMs can request any path.
+- To limit the paths, list them in `spec.rules` instead: one rule without a host, whose paths all have the same backend and `pathType` `Exact` or `Prefix`. Any other path gets a 404.
+- Anything else, such as a named port, is rejected with an `Invalid` warning Event.
 - No TLS Secret is read; the `tls` entry only carries the name.
 
 ## Installation
