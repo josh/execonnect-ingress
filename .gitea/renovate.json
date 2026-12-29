@@ -2,5 +2,15 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "dockerfile": {
     "enabled": false
-  }
+  },
+  "constraints": {
+    "%goMod": "<=1.27.4"
+  },
+  "packageRules": [
+    {
+      "description": "Skip modules that need a newer Go than go.mod. Keep the constraint above equal to its go line: Renovate would otherwise allow any 1.27.x.",
+      "matchManagers": ["gomod"],
+      "constraintsFiltering": "strict"
+    }
+  ]
 }
