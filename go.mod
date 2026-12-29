@@ -1,9 +1,9 @@
 module github.com/josh/execonnect-ingress
 
-go 1.27.5
+go 1.27.4
 
 require (
-	github.com/boldsoftware/exe.dev/execonnect v0.21.940775065
+	github.com/boldsoftware/exe.dev/execonnect v0.17.91546271
 	github.com/go-logr/logr v1.4.4
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.75.0

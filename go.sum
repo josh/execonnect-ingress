@@ -2,8 +2,8 @@ github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAw
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
-github.com/boldsoftware/exe.dev/execonnect v0.21.940775065 h1:DnjQqCzkyASniKB1sbXOQ/Pvc3c+zNfEkoQvI7XVF9k=
-github.com/boldsoftware/exe.dev/execonnect v0.21.940775065/go.mod h1:hp9Wlpr2utElsqjVStlN0Vj3zM/OmXIZQ9Syp5vKccQ=
+github.com/boldsoftware/exe.dev/execonnect v0.17.91546271 h1:h74TqhqDEaNDbG4qr0yA2ZN67kUhD5xo0KbRP0py3oc=
+github.com/boldsoftware/exe.dev/execonnect v0.17.91546271/go.mod h1:WhtUBzJ0EA2Ti/QGTQEL6IUs0v7SmUAmLUPDtbzL9B8=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
