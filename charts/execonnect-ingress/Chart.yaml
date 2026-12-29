@@ -2,6 +2,6 @@ apiVersion: v2
 name: execonnect-ingress
 description: Publish Ingresses to exe.dev VMs as endpoints of an execonnect External Connection
 type: application
-version: "0.2.0"
-appVersion: "0.2.0"
+version: "0.3.0"
+appVersion: "0.3.0"
 kubeVersion: ">=1.29.0"
